@@ -13,12 +13,16 @@ export class Include extends IncludeBase {
     public async getEntries(projectBasePath: string, entries: ProjectItemEntry[]): Promise<ProjectItemEntry[]> {
         for (const pattern of this.value.split(';')) {
             const internalPath = this.getInternalPath(pattern);
-            const searchPath = glob.isGlobPattern(pattern) ? path.resolve(projectBasePath, internalPath) : projectBasePath;
-            const result = await glob.globFileSearch(searchPath, this.cleanPathDownAtStart(pattern), this.exclude ? this.exclude?.split(';') : undefined);
+            const isGlobPattern = glob.isGlobPattern(pattern);
+            const searchPath = isGlobPattern ? path.resolve(projectBasePath, internalPath) : projectBasePath;
+            // only a glob is searched from its own folder; a single file keeps its "..\" (#279)
+            const searchPattern = isGlobPattern ? this.cleanPathDownAtStart(pattern) : pattern;
+            const result = await glob.globFileSearch(searchPath, searchPattern, this.exclude ? this.exclude?.split(';') : undefined);
             for (const filepath of result) {
-                const recursiveDir = this.getRecursiveDir(filepath, projectBasePath);
-                const relativePath = this.getRelativePath(filepath, recursiveDir);
                 const isLink = !filepath.startsWith(projectBasePath);
+                // a single file outside the project has no RecursiveDir: it shows at the project root
+                const recursiveDir = isLink && !isGlobPattern ? "" : this.getRecursiveDir(filepath, projectBasePath);
+                const relativePath = this.getRelativePath(filepath, recursiveDir);
                 const folderEntries: ProjectItemEntry[] = this.createFoldersIfNotExists(entries, relativePath, filepath, isLink);
                 if (folderEntries.length > 0) {
                     entries.push(...folderEntries);
